@@ -40,7 +40,7 @@ const IB_QUESTIONS = [
   'Missed 90%+ of IA deadlines',
   'At risk of failing IB because of AI usage',
   'Had to go back to school after exams because of CAS',
-  'Doing an assignment right before the deadline just to have it extended',
+  'Done an assignment right before the deadline just to have it extended',
   'Realized your IA topic was terrible only after collecting all the data.',
   'Regretted at least one HL choice.',
   'Had an SL subject that felt harder than an HL.',
@@ -90,7 +90,7 @@ const IB_QUESTIONS = [
   'Brought 12+ pencils into exams',
   'Brought 2+ calculators into exams',
   'Used the phrase "to what extent" in casual conversation.',
-  `Had someone say "IB can't be that hard."`,
+  `Heard someone say "IB can't be that hard."`,
   'Got irrationally angry when someone said that.',
   'Said "I should have done A-levels/AP instead."',
   'Cried, nearly cried, or wanted to cry because of IB.',
@@ -114,10 +114,21 @@ const QUESTIONS = IB_QUESTIONS.map((text, index) => ({
 }))
 
 const createInitialCheckedState = () => Array(MAX_SCORE + 1).fill(false)
+const getInitialScore = () => {
+  const scoreParam = new URLSearchParams(window.location.search).get('score')
+  const parsedScore = Number.parseInt(scoreParam ?? '', 10)
+
+  if (Number.isNaN(parsedScore) || parsedScore < 0 || parsedScore > MAX_SCORE) {
+    return null
+  }
+
+  return parsedScore
+}
 
 function App() {
   const [checkedItems, setCheckedItems] = useState(createInitialCheckedState)
-  const [score, setScore] = useState(null)
+  const [score, setScore] = useState(getInitialScore)
+  const [copiedLink, setCopiedLink] = useState(false)
 
   const handleToggle = (id) => {
     setCheckedItems((currentItems) => {
@@ -128,14 +139,66 @@ function App() {
     setScore(null)
   }
 
+  const syncScoreInUrl = (nextScore) => {
+    const url = new URL(window.location.href)
+
+    if (nextScore === null) {
+      url.searchParams.delete('score')
+    } else {
+      url.searchParams.set('score', String(nextScore))
+    }
+
+    window.history.replaceState({}, '', url)
+  }
+
   const handleCalculateScore = () => {
     const selectedCount = checkedItems.slice(1).filter(Boolean).length
-    setScore(MAX_SCORE - selectedCount)
+    const nextScore = MAX_SCORE - selectedCount
+
+    setScore(nextScore)
+    syncScoreInUrl(nextScore)
+    setCopiedLink(false)
   }
 
   const handleReset = () => {
     setCheckedItems(createInitialCheckedState())
     setScore(null)
+    syncScoreInUrl(null)
+    setCopiedLink(false)
+  }
+
+  const getShareUrl = () => window.location.href
+
+  const getShareMessage = () => `I scored ${score} on the IB Purity Test.`
+
+  const handleCopyLink = async () => {
+    const shareUrl = getShareUrl()
+
+    try {
+      await navigator.clipboard.writeText(shareUrl)
+      setCopiedLink(true)
+      window.setTimeout(() => {
+        setCopiedLink(false)
+      }, 2200)
+    } catch {
+      window.prompt('Copy this link:', shareUrl)
+    }
+  }
+
+  const handleShareByText = () => {
+    const smsUrl = `sms:?&body=${encodeURIComponent(
+      `${getShareMessage()} ${getShareUrl()}`,
+    )}`
+
+    window.location.href = smsUrl
+  }
+
+  const handleShareOnX = () => {
+    const tweetUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
+      `${getShareMessage()} ${getShareUrl()}`,
+    )}`
+
+    window.open(tweetUrl, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -149,79 +212,143 @@ function App() {
           />
         </header>
 
-        <section className="intro-block" aria-label="Introduction">
-          <p className="intro">
-            “The IB Purity Test has historically served as a segue from O-week to
-            true college life at Rice.
-            <br />
-            It&apos;s a voluntary opportunity for O-week groups to bond, and for
-            students to track the maturation
-            <br />
-            of their experiences throughout college.”
-          </p>
+        {score === null ? (
+          <>
+            <section className="intro-block" aria-label="Introduction">
+              <p className="intro">
+                “The IB Purity Test has historically served as a segue from pre-DP
+                innocence to true Diploma Programme survival.
+                <br />
+                It is a voluntary opportunity for IB students to bond, reflect, and track
+                the gradual erosion
+                <br />
+                of their sanity throughout CAS, TOK, the EE, IAs, and exam season.”
+              </p>
 
-          <p className="caution">
-            “Caution: This is not a bucket list. Completion of all items on
-            this test will likely result in failing the IB or severe mental distress.”
-          </p>
+              <p className="caution">
+                “Caution: This is not a bucket list. Completion of all items on
+                this test will likely result in failing the IB or severe mental distress.”
+              </p>
+            </section>
 
-          <p className="instruction">
-            “Click on every item you have done.”
-          </p>
-        </section>
+            <section className="checklist" aria-label="Purity test checklist">
+              <ol className="checklist-list">
+                {QUESTIONS.map((question) => {
+                  const checkboxId = `question-${question.id}`
 
-        <section className="checklist" aria-label="Purity test checklist">
-          <ol className="checklist-list">
-            {QUESTIONS.map((question) => {
-              const checkboxId = `question-${question.id}`
+                  return (
+                    <li
+                      key={question.id}
+                      className="checklist-row"
+                    >
+                      <span className="checklist-number">{question.id}.</span>
+                      <input
+                        id={checkboxId}
+                        type="checkbox"
+                        className="checklist-checkbox"
+                        checked={checkedItems[question.id]}
+                        onChange={() => handleToggle(question.id)}
+                      />
+                      <label
+                        htmlFor={checkboxId}
+                        className="checklist-text"
+                      >
+                        {question.text}
+                      </label>
+                    </li>
+                  )
+                })}
+              </ol>
+            </section>
 
-              return (
-                <li
-                  key={question.id}
-                  className="checklist-row"
+            <div className="action-buttons">
+              <button
+                type="button"
+                className="action-button"
+                onClick={handleCalculateScore}
+              >
+                Calculate My Score!
+              </button>
+              <button
+                type="button"
+                className="action-button"
+                onClick={handleReset}
+              >
+                Clear checkboxes
+              </button>
+            </div>
+          </>
+        ) : (
+          <section className="result-view" aria-label="Purity test score">
+            <section className="intro-block intro-block-result" aria-label="Results introduction">
+              <p className="intro">
+                “The IB Purity Test has historically served as a segue from pre-DP
+                innocence to true Diploma Programme survival.
+                <br />
+                It is a voluntary opportunity for IB students to bond, reflect, and track
+                the gradual erosion
+                <br />
+                of their sanity throughout CAS, TOK, the EE, IAs, and exam season.”
+              </p>
+
+              <p className="caution">
+                “Caution: This is not a bucket list. Completion of all items on
+                this test will likely result in failing the IB or severe mental distress.”
+              </p>
+            </section>
+
+            <div className="score-panel">
+              <p className="score-label">Your score:</p>
+              <p className="score-value">{score}</p>
+            </div>
+
+            <div className="result-actions">
+              <button
+                type="button"
+                className="action-button action-button-result"
+                onClick={handleReset}
+              >
+                Take again!
+              </button>
+              <button
+                type="button"
+                className="action-button action-button-result"
+                onClick={handleCopyLink}
+              >
+                {copiedLink ? 'Copied!' : 'Copy Link'}
+              </button>
+              <button
+                type="button"
+                className="action-button action-button-result"
+                onClick={handleShareByText}
+              >
+                Share via Text
+              </button>
+              <button
+                type="button"
+                className="action-button action-button-result"
+                onClick={handleShareOnX}
+              >
+                Share on X
+              </button>
+            </div>
+
+            <div className="result-footer">
+              <p className="result-thanks">Thank you for your submission!</p>
+              <p className="result-credit">
+                The IB Purity Test was created for this project and is inspired by the{' '}
+                <a
+                  href="https://ricepuritytest.com/"
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  <span className="checklist-number">{question.id}.</span>
-                  <input
-                    id={checkboxId}
-                    type="checkbox"
-                    className="checklist-checkbox"
-                    checked={checkedItems[question.id]}
-                    onChange={() => handleToggle(question.id)}
-                  />
-                  <label
-                    htmlFor={checkboxId}
-                    className="checklist-text"
-                  >
-                    {question.text}
-                  </label>
-                </li>
-              )
-            })}
-          </ol>
-        </section>
-
-        <div className="action-buttons">
-          <button
-            type="button"
-            className="action-button"
-            onClick={handleCalculateScore}
-          >
-            Calculate My Score!
-          </button>
-          <button
-            type="button"
-            className="action-button"
-            onClick={handleReset}
-          >
-            Clear checkboxes
-          </button>
-        </div>
-
-        {score !== null ? (
-          <p className="score-result">
-            Your Rice Purity Score: <strong>{score}</strong>
-          </p>
-        ) : null}
+                  Rice Purity Test
+                </a>
+                .
+              </p>
+            </div>
+          </section>
+        )}
       </main>
     </div>
   )
